@@ -1,0 +1,2226 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Merge Lights - Jeu de Puzzle</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #2d5016 0%, #1a2f0d 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            /* Optimisation tactile: empêche le menu contextuel sur les mobiles lors du tap long */
+            touch-action: manipulation; 
+        }
+
+        /* Styles pour les liens en haut à gauche */
+        .top-left-links {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            z-index: 3000; /* S'assure qu'ils sont au-dessus de tout */
+        }
+
+        .side-link-button {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-decoration: none;
+            cursor: pointer;
+            width: 80px;
+            padding: 10px 5px;
+            border-radius: 10px;
+            
+            /* Style Marron/Bois */
+            background: linear-gradient(135deg, #8b5a2b 0%, #5c3a1a 100%);
+            border: 2px solid #3d2817;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+            transition: all 0.3s ease;
+        }
+
+        .side-link-button:hover {
+            transform: scale(1.05) translateY(-2px);
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.6);
+        }
+
+        .side-link-button .icon {
+            font-size: 2em;
+            color: #c9e4b8; 
+            line-height: 1;
+        }
+
+        .side-link-button .text {
+            font-size: 0.8em;
+            font-weight: bold;
+            color: white;
+            margin-top: 5px;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+
+        .game-container {
+            background: rgba(139, 90, 43, 0.95);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            max-width: 600px;
+            width: 100%;
+            /* Nécessaire pour positionner les pop-up de score absolument */
+            position: relative; 
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #a8d08d;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 20px;
+            gap: 10px;
+        }
+
+        .stat-box {
+            background: linear-gradient(135deg, #4a7c2c 0%, #2d5016 100%);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            flex: 1;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(45, 80, 22, 0.6);
+        }
+
+        .stat-label {
+            font-size: 0.9em;
+            opacity: 0.9;
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 1.8em;
+            font-weight: bold;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 4px;
+            background: #3d2817;
+            padding: 4px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .block {
+            aspect-ratio: 1;
+            border-radius: 6px;
+            cursor: pointer;
+            position: relative;
+            user-select: none;
+            
+            /* Amélioration de la fluidité de la chute */
+            transition: transform 0.5s ease-in, opacity 0.3s ease, box-shadow 0.2s ease;
+        }
+
+        .block:hover {
+            transform: scale(1.05);
+        }
+
+        .block.selected {
+            transform: scale(1.1);
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.8), 0 0 30px rgba(255, 255, 255, 0.5);
+            filter: brightness(1.3);
+        }
+
+        .block.exploding {
+            animation: explode 0.5s ease-out forwards;
+        }
+
+        @keyframes explode {
+            0% {
+                transform: scale(1);
+                opacity: 1;
+            }
+            50% {
+                transform: scale(1.3);
+                opacity: 0.7;
+            }
+            100% {
+                transform: scale(0);
+                opacity: 0;
+            }
+        }
+
+        .block.falling {
+            /* Gardé pour les nouveaux blocs, mais la chute des blocs existants est gérée par JS */
+            animation: fall 0.4s ease-in;
+        }
+
+        @keyframes fall {
+            from {
+                transform: translateY(-100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+        
+        /* Style pour le Joker Hint */
+        .block.hinted {
+            animation: hintPulse 0.5s infinite alternate;
+            border: 3px solid #ffd93d; /* Bordure jaune vif */
+        }
+
+        @keyframes hintPulse {
+            from {
+                transform: scale(1.1);
+                box-shadow: 0 0 10px rgba(255, 217, 61, 0.8);
+            }
+            to {
+                transform: scale(1.05);
+                box-shadow: 0 0 20px rgba(255, 217, 61, 1);
+            }
+        }
+        
+        /* Styles pour le pop-up de score */
+        .floating-points {
+            position: absolute;
+            color: #ffd93d; /* Couleur vive pour les points */
+            font-size: 1.8em;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.7);
+            pointer-events: none; /* Permet d'interagir avec les éléments en dessous */
+            z-index: 100;
+            opacity: 0;
+            transform: translateY(0);
+            animation: floatUpAndFade 1.2s ease-out forwards;
+        }
+
+        @keyframes floatUpAndFade {
+            0% {
+                opacity: 1;
+                transform: translateY(0);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(-60px); /* Flotte plus haut */
+            }
+        }
+
+        /* Couleurs des blocs */
+        .color-0 { background: linear-gradient(135deg, #ff6b6b, #ee5a6f); }
+        .color-1 { background: linear-gradient(135deg, #4ecdc4, #44a08d); }
+        .color-2 { background: linear-gradient(135deg, #ffd93d, #ffb627); }
+        .color-3 { background: linear-gradient(135deg, #a8e6cf, #6bcf9e); }
+        .color-4 { background: linear-gradient(135deg, #c77dff, #9d4edd); }
+        .color-5 { background: linear-gradient(135deg, #ff9ff3, #feca57); }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            flex: 1;
+            min-width: 100px; /* Réduit pour accommoder plus de boutons */
+            padding: 12px 10px; /* Réduit le padding horizontal */
+            border: none;
+            border-radius: 8px;
+            font-size: 0.9em; /* Réduit la taille de police */
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+            white-space: nowrap; /* Empêche le texte de joker de s'enrouler */
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        button:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        button:focus {
+            outline: 3px solid #a8d08d;
+            outline-offset: 2px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #4a7c2c 0%, #2d5016 100%);
+            color: white;
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #8b5a2b 0%, #5c3a1a 100%);
+            color: white;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #6b9a4e 0%, #4a7c2c 100%);
+            color: white;
+        }
+
+        .mode-selector {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .mode-btn {
+            flex: 1;
+            padding: 10px;
+            background: #f0f0f0;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .mode-btn.active {
+            background: linear-gradient(135deg, #4a7c2c 0%, #2d5016 100%);
+            color: white;
+            border-color: #4a7c2c;
+        }
+
+        .message {
+            text-align: center;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            font-weight: bold;
+            display: none;
+        }
+
+        .message.show {
+            display: block;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message.success {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .message.info {
+            background: #d1ecf1;
+            color: #0c5460;
+        }
+
+        .message.warning {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        @media (max-width: 600px) {
+            .game-container {
+                padding: 15px;
+            }
+
+            h1 {
+                font-size: 1.8em;
+            }
+
+            .stat-value {
+                font-size: 1.4em;
+            }
+
+            button {
+                min-width: 80px;
+                padding: 10px 5px;
+                font-size: 0.8em;
+            }
+        }
+
+        .paused-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .paused-overlay.show {
+            display: flex;
+        }
+
+        .paused-content {
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+        }
+
+        .paused-content h2 {
+            color: #4a7c2c;
+            font-size: 2.5em;
+            margin-bottom: 20px;
+        }
+
+        /* Menu principal */
+        .menu-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #2d5016 0%, #1a2f0d 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            transition: opacity 0.5s ease;
+        }
+
+        .menu-screen.hidden {
+            display: none;
+        }
+
+        .menu-content {
+            text-align: center;
+            color: white;
+            animation: menuFadeIn 0.8s ease-out;
+        }
+
+        @keyframes menuFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .menu-title {
+            font-size: 4em;
+            color: #a8d08d;
+            text-shadow: 3px 3px 10px rgba(0, 0, 0, 0.5);
+            margin-bottom: 20px;
+            animation: titlePulse 2s ease-in-out infinite;
+        }
+
+        @keyframes titlePulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        .menu-subtitle {
+            font-size: 1.5em;
+            color: #c9e4b8;
+            margin-bottom: 50px;
+            opacity: 0.9;
+        }
+
+        .menu-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            max-width: 400px;
+            margin: 0 auto;
+        }
+
+        .menu-btn {
+            padding: 20px 40px;
+            font-size: 1.5em;
+            font-weight: bold;
+            background: linear-gradient(135deg, #4a7c2c 0%, #2d5016 100%);
+            color: white;
+            border: 3px solid #a8d08d;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        .menu-btn:hover {
+            transform: translateY(-5px) scale(1.05);
+            box-shadow: 0 10px 30px rgba(168, 208, 141, 0.4);
+            background: linear-gradient(135deg, #5c964d 0%, #3d6622 100%);
+        }
+        
+        /* Styles pour les crédits du menu */
+        .menu-credits {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            font-size: 0.9em;
+            color: #5c3a1a; /* Couleur marron foncé */
+            text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.3);
+            opacity: 0.8;
+        }
+
+        /* Styles de Game Over */
+        .game-over-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .game-over-overlay.show {
+            display: flex;
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .game-over-content {
+            background: #8b5a2b; 
+            color: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+            border: 5px solid #a8d08d;
+            animation: bounceIn 0.8s ease-out;
+        }
+        
+        @keyframes bounceIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); }
+        }
+
+        .game-over-content h2 {
+            color: #ff6b6b;
+            font-size: 3em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 5px rgba(0, 0, 0, 0.5);
+        }
+
+        .final-score-text {
+            font-size: 1.5em;
+            margin-bottom: 5px;
+        }
+
+        .final-score {
+            font-size: 4em;
+            font-weight: bold;
+            color: #ffd93d;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+            margin-bottom: 20px;
+        }
+
+        /* Styles pour l'Overlay Historique */
+        .history-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 2100; /* Au-dessus du menu principal */
+        }
+
+        .history-overlay.show {
+            display: flex;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        .history-content {
+            background: #5c3a1a; /* Marron foncé */
+            color: white;
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            max-width: 90%;
+            width: 500px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            border: 3px solid #8b5a2b;
+        }
+
+        .history-content h2 {
+            color: #a8d08d;
+            margin-bottom: 20px;
+        }
+
+        .history-list-container {
+            max-height: 300px;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.2);
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        #historyList {
+            list-style: none;
+            padding: 0;
+            text-align: left;
+        }
+
+        #historyList li {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 10px 15px;
+            margin-bottom: 5px;
+            border-radius: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 1.1em;
+            border-left: 5px solid #a8d08d;
+        }
+
+        /* Styles spécifiques pour les Best Scores dans l'historique */
+        #historyList li.best-score-item {
+            background: #2d5016; /* Fond vert foncé */
+            color: white;
+            border-left: 5px solid #ffd93d; /* Bordure jaune */
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        /* Cible le premier score d'une partie (le plus récent) */
+        #historyList li:not(.best-score-item):first-of-type { 
+            font-weight: bold;
+            background: linear-gradient(90deg, #ffd93d, #ffb627);
+            color: #3d2817;
+            border-left: 5px solid #ff6b6b;
+        }
+
+        .history-mode {
+            font-weight: bold;
+            min-width: 100px;
+            text-align: center;
+        }
+
+        .history-score {
+            font-weight: bold;
+            color: #ffd93d; /* Couleur de base pour tous les scores */
+        }
+
+        /* Changer la couleur du score du premier élément (qui a le fond doré) */
+        #historyList li:not(.best-score-item):first-of-type .history-score {
+            color: #ff6b6b; 
+        }
+
+        .history-date {
+            font-size: 0.8em;
+            opacity: 0.7;
+            text-align: right;
+        }
+        
+        /* Styles pour l'Overlay Profil */
+        .profile-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 2100;
+        }
+
+        .profile-overlay.show {
+            display: flex;
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        .profile-content {
+            background: #5c3a1a;
+            color: white;
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            max-width: 90%;
+            width: 450px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            border: 3px solid #a8d08d;
+        }
+
+        .profile-content h2 {
+            color: #a8d08d;
+            margin-bottom: 20px;
+        }
+
+        .profile-stat-box {
+            background: #8b5a2b;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            text-align: center;
+            font-size: 1.2em;
+        }
+        
+        .profile-username-display {
+            font-size: 2em;
+            font-weight: bold;
+            color: #ffd93d;
+            margin-bottom: 10px;
+        }
+        
+        .profile-level-display {
+            font-size: 1.5em;
+            font-weight: bold;
+            color: #c9e4b8;
+        }
+        
+        .profile-input-group {
+            margin-top: 20px;
+            margin-bottom: 10px;
+        }
+
+        .profile-input-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        .profile-input-group input {
+            width: 100%;
+            padding: 10px;
+            border-radius: 5px;
+            border: 1px solid #ccc;
+            font-size: 1em;
+            background-color: #f0f0f0;
+            color: #3d2817;
+        }
+
+        .btn-save-profile {
+            width: 100%;
+            margin-top: 10px;
+            background: linear-gradient(135deg, #4a7c2c 0%, #2d5016 100%);
+            color: white;
+            padding: 10px;
+        }
+
+        .level-progress-detail {
+            margin-top: 15px;
+            font-size: 0.9em;
+            text-align: left;
+            padding: 0 10px;
+        }
+
+        .level-progress-detail p {
+            margin-bottom: 5px;
+        }
+        
+        /* NOUVEAU: Styles pour l'Overlay Publicitaire */
+        .ad-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 5000; 
+        }
+
+        .ad-overlay.show {
+            display: flex;
+        }
+
+        .ad-content {
+            background: linear-gradient(135deg, #8a2be2, #4b0082); /* Violet */
+            color: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 0 40px rgba(138, 43, 226, 0.8);
+            border: 5px solid #ff6b6b;
+            max-width: 80%;
+            animation: bounceIn 0.8s ease-out;
+        }
+        
+        .ad-text {
+            font-size: 1.4em;
+            font-weight: bold;
+            margin-bottom: 20px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .ad-link {
+            color: #ffd93d; 
+            text-decoration: underline;
+            font-size: 1.1em;
+            display: block;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="top-left-links">
+        <a href="https://discord.gg/xfNVbz5q4b" target="_blank" class="side-link-button">
+            <span class="icon">💬</span>
+            <span class="text">Discord</span>
+        </a>
+        <a href="#" download="merge_lights_game.html" class="side-link-button">
+            <span class="icon">⬇️</span>
+            <span class="text">Download</span>
+        </a>
+    </div>
+
+    <div class="menu-screen" id="menuScreen">
+        <div class="menu-content">
+            <div class="menu-title">Merge Lights</div>
+            <div class="menu-subtitle">Glissez et explosez les blocs!</div>
+            <div class="menu-buttons">
+                <button class="menu-btn" id="startRapide">
+                    Partie Rapide
+                </button>
+                <button class="menu-btn" id="startTimer">
+                    Mode Chrono
+                </button>
+                <button class="menu-btn" id="showProfile">
+                    Profil
+                </button>
+                <button class="menu-btn" id="showHistory">
+                    Historique
+                </button>
+            </div>
+        </div>
+        <div class="menu-credits">
+            (developped by Mehdi owner of zoubirfamily)
+        </div>
+    </div>
+
+    <div class="game-container" style="display: none;" id="gameContainer">
+        <div class="header">
+            <h1>Merge Lights</h1>
+        </div>
+
+        <div class="message" id="message"></div> 
+
+        <div class="stats">
+            <div class="stat-box">
+                <div class="stat-label">Score</div>
+                <div class="stat-value" id="score">0</div>
+            </div>
+            <div class="stat-box" id="timer-box" style="display: none;">
+                <div class="stat-label">Temps</div>
+                <div class="stat-value" id="timer">60</div>
+            </div>
+        </div>
+
+        <div class="mode-selector">
+            <div class="mode-btn active" data-mode="rapide">
+                Rapide
+            </div>
+            <div class="mode-btn" data-mode="timer">
+                Chrono (60s)
+            </div>
+        </div>
+
+        <div class="grid" id="grid"></div>
+
+        <div class="controls">
+            <button class="btn-primary" id="newGame">New Game</button> 
+            <button class="btn-secondary" id="pauseBtn">Pause</button>
+            
+            <button class="btn-primary" id="backJokerBtn" disabled>Back (3)</button>
+            <button class="btn-success" id="hintJokerBtn" disabled>Indice ? (4)</button>
+            <button class="btn-secondary" id="bombJokerBtn" disabled>Bomb (1)</button>
+            
+            <button class="btn-secondary" id="menuBtn">Menu</button>
+        </div>
+    </div>
+
+    <div class="paused-overlay" id="pausedOverlay">
+        <div class="paused-content">
+            <h2>Pause</h2>
+            <button class="btn-primary" id="resumeBtn" style="font-size: 1.2em; padding: 15px 30px;">
+                Reprendre
+            </button>
+        </div>
+    </div>
+
+    <div class="game-over-overlay" id="gameOverOverlay">
+        <div class="game-over-content">
+            <h2>Temps Écoulé!</h2> 
+            <p class="final-score-text">Votre Score Final :</p>
+            <div class="final-score" id="finalScoreDisplay">0</div>
+            <button class="btn-primary" id="restartFromGameOver" style="font-size: 1.2em; padding: 15px 30px; margin-top: 20px;">
+                New Game
+            </button>
+            <button class="btn-secondary" id="menuFromGameOver" style="font-size: 1.2em; padding: 15px 30px; margin-top: 10px;">
+                Menu Principal
+            </button>
+        </div>
+    </div>
+
+    <div class="history-overlay" id="historyOverlay">
+        <div class="history-content">
+            <h2>Historique des Parties</h2>
+            <div class="history-list-container">
+                <ul id="historyList">
+                    </ul>
+            </div>
+            <button class="btn-primary" id="closeHistory" style="margin-top: 20px;">
+                Fermer
+            </button>
+        </div>
+    </div>
+
+    <div class="profile-overlay" id="profileOverlay">
+        <div class="profile-content">
+            <h2>Mon Profil</h2>
+            
+            <div class="profile-stat-box">
+                <p>Nom d'Utilisateur actuel:</p>
+                <div class="profile-username-display" id="profileUsernameDisplay">Joueur</div>
+                <p>Niveau Global:</p>
+                <div class="profile-level-display" id="profileLevelDisplay">1</div>
+            </div>
+
+            <div class="profile-input-group">
+                <label for="usernameInput">Changer le Nom d'Utilisateur:</label>
+                <input type="text" id="usernameInput" maxlength="15" placeholder="Saisir un nouveau nom">
+                <button class="btn-save-profile" id="saveUsernameBtn">Sauvegarder</button>
+            </div>
+            
+            <div class="level-progress-detail">
+                <h3>Progression vers le niveau <span id="nextLevelDisplay">2</span> :</h3>
+                <p>Score Cumulé (Rapide) : <span id="rapideScoreProgress">0</span> / <span id="rapideScoreRequired">500</span></p>
+                <p>Score Cumulé (Chrono) : <span id="chronoScoreProgress">0</span> / <span id="chronoScoreRequired">300</span></p>
+                <p id="maxLevelMessage" style="display: none; color: #ff6b6b; font-weight: bold;">Félicitations, niveau maximum atteint !</p>
+            </div>
+
+            <button class="btn-secondary" id="closeProfile" style="margin-top: 20px;">
+                Fermer
+            </button>
+        </div>
+    </div>
+    
+    <div class="ad-overlay" id="adOverlay">
+        <div class="ad-content">
+            <p class="ad-text" id="adText">...</p>
+            <a href="#" target="_blank" class="ad-link" id="adLink">...</a>
+            
+            <button class="btn-primary" id="closeAdBtn" style="margin-top: 20px;">
+                Fermer
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Configuration du jeu
+        const CONFIG = {
+            GRID_SIZE: 8,
+            COLORS: 6,
+            MIN_GROUP_SIZE: 2,
+            TIMER_MODE_DURATION: 60 // Secondes en mode chrono
+        };
+
+        // Constantes LocalStorage
+        const HISTORY_KEY = 'mergeLightsHistory';
+        const MAX_HISTORY_ENTRIES = 20;
+        const CUMULATIVE_SCORES_KEY = 'mergeLightsCumulativeScores';
+        const USER_PROFILE_KEY = 'mergeLightsProfile';
+        const BEST_SCORES_KEY = 'mergeLightsBestScores'; 
+
+        // Constantes de Niveaux
+        // FIX: Remplacement de 'chrono' par 'timer' pour la cohérence interne
+        const LEVEL_THRESHOLDS = {
+            rapide: 500,
+            timer: 300 
+        };
+
+        // État du jeu
+        let gameState = {
+            grid: [],
+            score: 0,
+            level: 1, // Global Level
+            mode: 'rapide', // 'rapide' ou 'timer'
+            timeLeft: CONFIG.TIMER_MODE_DURATION,
+            isPaused: false,
+            isGameOver: false,
+            previousState: null, // Pour l'undo
+            timerInterval: null,
+            isDragging: false,
+            selectedBlocks: new Set(),
+            currentColor: null,
+            backJokers: 3, 
+            hintJokers: 4,
+            bombJokers: 1,
+            hintAdUses: 2 // Utilisation de l'ad pour le hint
+        };
+        
+        // État Global (Chargé au démarrage)
+        let globalState = {
+            username: 'Joueur',
+            cumulativeScores: {
+                rapide: 0,
+                timer: 0 // FIX: Utilisation de 'timer'
+            },
+            currentLevel: 1 
+        };
+
+        // Éléments DOM
+        const elements = {
+            grid: document.getElementById('grid'),
+            score: document.getElementById('score'),
+            timer: document.getElementById('timer'),
+            timerBox: document.getElementById('timer-box'),
+            message: document.getElementById('message'),
+            newGameBtn: document.getElementById('newGame'),
+            pauseBtn: document.getElementById('pauseBtn'),
+            pausedOverlay: document.getElementById('pausedOverlay'),
+            resumeBtn: document.getElementById('resumeBtn'),
+            menuScreen: document.getElementById('menuScreen'),
+            gameContainer: document.getElementById('gameContainer'),
+            startRapide: document.getElementById('startRapide'), 
+            startTimer: document.getElementById('startTimer'),
+            menuBtn: document.getElementById('menuBtn'),
+            // Éléments Game Over
+            gameOverOverlay: document.getElementById('gameOverOverlay'),
+            finalScoreDisplay: document.getElementById('finalScoreDisplay'),
+            restartFromGameOver: document.getElementById('restartFromGameOver'),
+            menuFromGameOver: document.getElementById('menuFromGameOver'),
+            // Éléments Historique
+            showHistoryBtn: document.getElementById('showHistory'),
+            historyOverlay: document.getElementById('historyOverlay'),
+            historyList: document.getElementById('historyList'),
+            closeHistoryBtn: document.getElementById('closeHistory'),
+            // Éléments Profil
+            showProfileBtn: document.getElementById('showProfile'),
+            profileOverlay: document.getElementById('profileOverlay'),
+            profileUsernameDisplay: document.getElementById('profileUsernameDisplay'),
+            profileLevelDisplay: document.getElementById('profileLevelDisplay'),
+            usernameInput: document.getElementById('usernameInput'),
+            saveUsernameBtn: document.getElementById('saveUsernameBtn'),
+            closeProfileBtn: document.getElementById('closeProfile'),
+            nextLevelDisplay: document.getElementById('nextLevelDisplay'),
+            rapideScoreProgress: document.getElementById('rapideScoreProgress'),
+            rapideScoreRequired: document.getElementById('rapideScoreRequired'),
+            chronoScoreProgress: document.getElementById('chronoScoreProgress'),
+            chronoScoreRequired: document.getElementById('chronoScoreRequired'),
+            maxLevelMessage: document.getElementById('maxLevelMessage'),
+            // Éléments Jokers
+            backJokerBtn: document.getElementById('backJokerBtn'),
+            hintJokerBtn: document.getElementById('hintJokerBtn'),
+            bombJokerBtn: document.getElementById('bombJokerBtn'),
+            // Éléments Ad
+            adOverlay: document.getElementById('adOverlay'),
+            closeAdBtn: document.getElementById('closeAdBtn'),
+            adText: document.getElementById('adText'), 
+            adLink: document.getElementById('adLink') 
+        };
+
+        // --- Fonctions de Gestion de l'État Global (Profil & Scores Cumulés) ---
+        
+        function loadProfile() {
+            try {
+                const profileJson = localStorage.getItem(USER_PROFILE_KEY);
+                const loadedProfile = profileJson ? JSON.parse(profileJson) : {};
+                globalState.username = loadedProfile.username || 'Joueur';
+            } catch (e) {
+                globalState.username = 'Joueur';
+            }
+        }
+
+        function saveProfile() {
+            const profile = { username: globalState.username };
+            try {
+                localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
+            } catch (e) {
+                // ...
+            }
+        }
+
+        function loadCumulativeScores() {
+            try {
+                const scoresJson = localStorage.getItem(CUMULATIVE_SCORES_KEY);
+                const loadedScores = scoresJson ? JSON.parse(scoresJson) : {};
+                
+                globalState.cumulativeScores.rapide = loadedScores.rapide || 0;
+                globalState.cumulativeScores.timer = loadedScores.timer || 0; // FIX: Charger la clé 'timer'
+            } catch (e) {
+                globalState.cumulativeScores = { rapide: 0, timer: 0 };
+            }
+        }
+
+        function saveCumulativeScores() {
+            try {
+                // Sauvegarde l'objet complet qui contient maintenant les clés 'rapide' et 'timer'
+                localStorage.setItem(CUMULATIVE_SCORES_KEY, JSON.stringify(globalState.cumulativeScores));
+            } catch (e) {
+                // ...
+            }
+        }
+        
+        function updateCumulativeScores(mode, score) {
+            if (score <= 0) return;
+            // 'mode' sera 'rapide' ou 'timer' (gameState.mode)
+            globalState.cumulativeScores[mode] += score; 
+            saveCumulativeScores();
+            updateGlobalLevel(); 
+        }
+
+        // Calcule le score cumulé requis pour atteindre le début du niveau N
+        function calculateRequiredScore(level, mode) {
+            if (level <= 1) return 0;
+            // 'mode' sera 'rapide' ou 'timer', et utilise LEVEL_THRESHOLDS
+            const base = LEVEL_THRESHOLDS[mode];
+            let totalScore = 0;
+            
+            // Le niveau N requiert la somme des scores (1*Base) + (2*Base) + ... + ((N-1)*Base)
+            for (let i = 1; i < level; i++) {
+                totalScore += base * i; 
+            }
+            return totalScore;
+        }
+
+        // Calcule le niveau global actuel de l'utilisateur
+        function calculateLevel() {
+            let level = 1;
+            const scores = globalState.cumulativeScores;
+
+            // On vérifie jusqu'à ce que les conditions du prochain niveau ne soient plus remplies
+            for (let N = 2; N < 100; N++) { 
+                const requiredRapide = calculateRequiredScore(N, 'rapide');
+                const requiredTimer = calculateRequiredScore(N, 'timer'); // FIX: Utilisation de 'timer'
+                
+                // FIX: Utilisation de scores.timer
+                if (scores.rapide >= requiredRapide && scores.timer >= requiredTimer) {
+                    level = N;
+                } else {
+                    break; 
+                }
+            }
+            return level;
+        }
+
+        function updateGlobalLevel() {
+            const newLevel = calculateLevel();
+            if (newLevel > globalState.currentLevel) {
+                globalState.currentLevel = newLevel;
+                if (elements.gameContainer.style.display !== 'none') {
+                    showMessage(`Niveau Global ${newLevel} atteint!`, 'success');
+                }
+            } else {
+                globalState.currentLevel = newLevel;
+            }
+            gameState.level = globalState.currentLevel; 
+            updateStats();
+        }
+
+        function updateProfileUI() {
+            const currentLevel = globalState.currentLevel;
+            const nextLevel = currentLevel + 1;
+            const scores = globalState.cumulativeScores;
+
+            elements.profileUsernameDisplay.textContent = globalState.username;
+            elements.profileLevelDisplay.textContent = currentLevel;
+            elements.usernameInput.value = globalState.username;
+            
+            const requiredRapide = calculateRequiredScore(nextLevel, 'rapide');
+            const requiredTimer = calculateRequiredScore(nextLevel, 'timer'); // FIX: Utilisation de 'timer'
+
+            if (nextLevel < 100) { 
+                elements.nextLevelDisplay.textContent = nextLevel;
+                elements.rapideScoreProgress.textContent = scores.rapide;
+                elements.rapideScoreRequired.textContent = requiredRapide;
+                
+                // FIX: Utilisation de scores.timer et requiredTimer
+                elements.chronoScoreProgress.textContent = scores.timer; 
+                elements.chronoScoreRequired.textContent = requiredTimer;
+                
+                // FIX: Utilisation de scores.timer et requiredTimer
+                elements.rapideScoreProgress.style.color = scores.rapide >= requiredRapide ? '#c9e4b8' : '#ff6b6b';
+                elements.chronoScoreProgress.style.color = scores.timer >= requiredTimer ? '#c9e4b8' : '#ff6b6b';
+                
+                document.querySelector('.level-progress-detail').style.display = 'block';
+                elements.maxLevelMessage.style.display = 'none';
+            } else {
+                document.querySelector('.level-progress-detail').style.display = 'none';
+                elements.maxLevelMessage.style.display = 'block';
+            }
+        }
+        
+        function showProfileOverlay() {
+            updateProfileUI(); 
+            elements.profileOverlay.classList.add('show');
+        }
+
+        function hideProfileOverlay() {
+            elements.profileOverlay.classList.remove('show');
+        }
+
+        // --- Fonctions du Jeu ---
+
+        // Initialisation du jeu
+        function initGame() {
+            loadProfile();
+            loadCumulativeScores();
+            updateGlobalLevel();
+
+            gameState.grid = createEmptyGrid();
+            gameState.score = 0; 
+            gameState.isPaused = false;
+            gameState.isGameOver = false;
+            gameState.previousState = null;
+            gameState.timeLeft = CONFIG.TIMER_MODE_DURATION;
+            gameState.isDragging = false;
+            gameState.selectedBlocks.clear();
+            gameState.currentColor = null;
+            
+            // Initialisation des jokers et du compteur d'AD
+            gameState.backJokers = 3; 
+            gameState.hintJokers = 4;
+            gameState.bombJokers = 1;
+            gameState.hintAdUses = 2; 
+            
+            fillGrid();
+            renderGrid();
+            updateStats();
+            hideMessage();
+            elements.pausedOverlay.classList.remove('show');
+            elements.gameOverOverlay.classList.remove('show'); 
+            elements.adOverlay.classList.remove('show'); 
+            
+            document.querySelectorAll('.floating-points').forEach(p => p.remove());
+
+            if (gameState.mode === 'timer') {
+                startTimer();
+            } else {
+                stopTimer();
+            }
+            
+            // S'assurer que le bouton pause est correctement étiqueté au démarrage
+            elements.pauseBtn.textContent = 'Pause'; 
+        }
+
+        // Créer une grille vide
+        function createEmptyGrid() {
+            return Array(CONFIG.GRID_SIZE).fill(null).map(() => 
+                Array(CONFIG.GRID_SIZE).fill(null)
+            );
+        }
+
+        // Remplir la grille avec des blocs aléatoires
+        function fillGrid() {
+            for (let row = 0; row < CONFIG.GRID_SIZE; row++) {
+                for (let col = 0; col < CONFIG.GRID_SIZE; col++) {
+                    if (gameState.grid[row][col] === null) {
+                        gameState.grid[row][col] = Math.floor(Math.random() * CONFIG.COLORS);
+                    }
+                }
+            }
+        }
+
+        // Rendre la grille visuellement
+        function renderGrid(animate = false) {
+            elements.grid.innerHTML = '';
+            
+            // Retirer tout hint visuel avant de re-render
+            document.querySelectorAll('.block.hinted').forEach(b => b.classList.remove('hinted')); 
+            
+            for (let row = 0; row < CONFIG.GRID_SIZE; row++) {
+                for (let col = 0; col < CONFIG.GRID_SIZE; col++) {
+                    const block = document.createElement('div');
+                    block.className = `block color-${gameState.grid[row][col]}`;
+                    block.dataset.row = row;
+                    block.dataset.col = col;
+                    block.tabIndex = 0;
+                    
+                    if (animate) {
+                        block.classList.add('falling');
+                    }
+                    
+                    // Gestion du drag (souris) et tactile pour sélection fluide
+                    block.addEventListener('mousedown', (e) => handleBlockMouseDown(row, col, e));
+                    block.addEventListener('mouseenter', () => handleBlockMouseEnter(row, col));
+                    
+                    // Gestion tactile (DOIGT GLISSÉ)
+                    block.addEventListener('touchstart', (e) => handleBlockTouchStart(row, col, e));
+                    block.addEventListener('touchmove', handleBlockTouchMove);
+                    
+                    block.addEventListener('keypress', (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            handleBlockClick(row, col);
+                        }
+                    });
+                    
+                    elements.grid.appendChild(block);
+                }
+            }
+        }
+
+        // Fonctions de sélection (restent inchangées)
+        function handleBlockMouseDown(row, col, e) {
+            e.preventDefault();
+            if (gameState.isPaused || gameState.isGameOver) return;
+            
+            gameState.isDragging = true;
+            gameState.currentColor = gameState.grid[row][col];
+            gameState.selectedBlocks.clear();
+            
+            addToSelection(row, col);
+        }
+
+        function handleBlockMouseEnter(row, col) {
+            if (!gameState.isDragging) return;
+            if (gameState.isPaused || gameState.isGameOver) return;
+            
+            addToSelection(row, col);
+        }
+
+        function handleBlockTouchStart(row, col, e) {
+            e.preventDefault();
+            if (gameState.isPaused || gameState.isGameOver) return;
+            
+            gameState.isDragging = true;
+            gameState.currentColor = gameState.grid[row][col];
+            gameState.selectedBlocks.clear();
+            
+            addToSelection(row, col);
+        }
+
+        function handleBlockTouchMove(e) {
+            if (!gameState.isDragging) return;
+            e.preventDefault();
+            
+            const touch = e.touches[0];
+            const element = document.elementFromPoint(touch.clientX, touch.clientY);
+            
+            if (element && element.classList.contains('block')) {
+                const row = parseInt(element.dataset.row);
+                const col = parseInt(element.dataset.col);
+                addToSelection(row, col);
+            }
+        }
+
+        function addToSelection(row, col) {
+            const color = gameState.grid[row][col];
+            
+            if (color !== gameState.currentColor) return;
+            
+            const key = `${row}-${col}`;
+            
+            if (gameState.selectedBlocks.size > 0) {
+                let isAdjacent = false;
+                
+                const lastKey = Array.from(gameState.selectedBlocks).pop();
+                const [lastRow, lastCol] = lastKey.split('-').map(Number);
+                
+                if (Math.abs(row - lastRow) + Math.abs(col - lastCol) === 1) {
+                    isAdjacent = true;
+                }
+                
+                if (gameState.selectedBlocks.has(key)) {
+                    return; 
+                }
+                
+                if (!isAdjacent && gameState.selectedBlocks.size > 0) return;
+            }
+            
+            gameState.selectedBlocks.add(key);
+            updateSelectionVisual();
+        }
+
+        function updateSelectionVisual() {
+            document.querySelectorAll('.block').forEach(block => {
+                block.classList.remove('selected');
+                // Retirer aussi l'indicateur de Hint quand on commence à glisser
+                block.classList.remove('hinted');
+            });
+            
+            gameState.selectedBlocks.forEach(key => {
+                const [row, col] = key.split('-').map(Number);
+                const block = document.querySelector(`[data-row="${row}"][data-col="${col}"]`);
+                if (block) {
+                    block.classList.add('selected');
+                }
+            });
+        }
+
+        function finishSelection() {
+            if (!gameState.isDragging) return;
+            gameState.isDragging = false;
+            
+            if (gameState.selectedBlocks.size >= CONFIG.MIN_GROUP_SIZE) {
+                executeExplosion();
+            } else if (gameState.selectedBlocks.size > 0) {
+                if (gameState.selectedBlocks.size > 1) { 
+                    showMessage('Groupe trop petit! (min 2 blocs)', 'warning');
+                    playSound(150, 0.05);
+                }
+            }
+            
+            gameState.selectedBlocks.clear();
+            updateSelectionVisual();
+        }
+        
+        function showFloatingPoints(points, targetRow, targetCol) {
+            if (points === 0) return;
+            
+            const targetElement = document.querySelector(`[data-row="${targetRow}"][data-col="${targetCol}"]`);
+            if (!targetElement) return;
+
+            const targetRect = targetElement.getBoundingClientRect();
+            const containerRect = elements.gameContainer.getBoundingClientRect();
+
+            const x = targetRect.left - containerRect.left + (targetRect.width / 2);
+            const y = targetRect.top - containerRect.top + (targetRect.height / 2);
+
+            const popup = document.createElement('div');
+            popup.textContent = `+${points} points`;
+            popup.classList.add('floating-points');
+            
+            const offsetX = Math.random() * 40 - 20; 
+            const offsetY = Math.random() * 20 - 10; 
+
+            popup.style.left = `${x + offsetX}px`;
+            popup.style.top = `${y + offsetY}px`;
+
+            elements.gameContainer.appendChild(popup);
+
+            setTimeout(() => {
+                popup.remove();
+            }, 1200); 
+        }
+
+        function calculateFallDistance() {
+            const fallMap = Array(CONFIG.GRID_SIZE).fill(null).map(() => Array(CONFIG.GRID_SIZE).fill(0));
+            
+            const tempGrid = gameState.grid.map(row => [...row]); 
+            
+            for (let col = 0; col < CONFIG.GRID_SIZE; col++) {
+                let emptyCount = 0;
+                for (let row = CONFIG.GRID_SIZE - 1; row >= 0; row--) {
+                    if (tempGrid[row][col] === null) {
+                        emptyCount++;
+                    } else if (emptyCount > 0) {
+                        fallMap[row][col] = emptyCount;
+                    }
+                }
+            }
+            return fallMap;
+        }
+
+        function animateSmoothCollapse(blocksToExplode, points) {
+            
+            const fallMap = calculateFallDistance(); 
+            let maxFallDuration = 0;
+            
+            const firstBlock = document.querySelector('.block');
+            const blockHeight = firstBlock ? firstBlock.offsetHeight : 50; 
+            const gap = 4; 
+
+            blocksToExplode.forEach(([row, col]) => {
+                const blockElement = document.querySelector(`[data-row="${row}"][data-col="${col}"]`);
+                if (blockElement) {
+                    blockElement.classList.add('exploding'); 
+                }
+                gameState.grid[row][col] = null; 
+            });
+            
+            for (let row = 0; row < CONFIG.GRID_SIZE; row++) {
+                for (let col = 0; col < CONFIG.GRID_SIZE; col++) {
+                    const fallDistance = fallMap[row][col];
+                    if (fallDistance > 0) {
+                        const element = document.querySelector(`[data-row="${row}"][data-col="${col}"]`);
+                        if (element) {
+                            const finalDistance = fallDistance * (blockHeight + gap);
+                            const duration = 200 + fallDistance * 50; 
+                            maxFallDuration = Math.max(maxFallDuration, duration); 
+
+                            element.style.transition = `transform ${duration}ms ease-in`;
+                            element.style.transform = `translateY(${finalDistance}px)`;
+                        }
+                    }
+                }
+            }
+            
+            const [centerRow, centerCol] = blocksToExplode[0];
+            showFloatingPoints(points, centerRow, centerCol);
+            
+            const explosionDelay = 500;
+            const totalDelay = Math.max(maxFallDuration, explosionDelay) + 50;
+
+            setTimeout(() => {
+                applyGravity();
+                fillGrid(); 
+                renderGrid(true); 
+                updateStats();
+                
+                // Vérification de la fin de partie en mode Rapide
+                if (gameState.mode === 'rapide' && !hasPossibleMoves()) {
+                    endGame();
+                }
+
+            }, totalDelay);
+        }
+
+        // Exécuter l'explosion
+        function executeExplosion() {
+            const blocksToExplode = Array.from(gameState.selectedBlocks).map(key => {
+                const [row, col] = key.split('-').map(Number);
+                return [row, col];
+            });
+            
+            saveStateForUndo();
+            
+            playSound(200 + blocksToExplode.length * 50, 0.1);
+            
+            const points = blocksToExplode.length * (blocksToExplode.length - 1);
+            gameState.score += points;
+            
+            animateSmoothCollapse(blocksToExplode, points);
+        }
+
+        // Gérer le clic sur un bloc
+        function handleBlockClick(row, col) {
+            if (gameState.isPaused || gameState.isGameOver || gameState.isDragging) return;
+            
+            const color = gameState.grid[row][col];
+            const group = findConnectedGroup(row, col, color);
+            
+            if (group.length >= CONFIG.MIN_GROUP_SIZE) {
+                saveStateForUndo();
+                
+                playSound(200 + group.length * 50, 0.1);
+                
+                const points = group.length * (group.length - 1);
+                gameState.score += points;
+                
+                animateSmoothCollapse(group, points);
+            } else {
+                showMessage('Groupe trop petit! (min 2 blocs)', 'warning');
+                playSound(150, 0.05);
+            }
+        }
+
+        // Trouver un groupe de blocs connectés (flood-fill)
+        function findConnectedGroup(startRow, startCol, targetColor) {
+            const visited = Array(CONFIG.GRID_SIZE).fill(null).map(() => 
+                Array(CONFIG.GRID_SIZE).fill(false)
+            );
+            const group = [];
+            const stack = [[startRow, startCol]];
+            
+            while (stack.length > 0) {
+                const [row, col] = stack.pop();
+                
+                if (row < 0 || row >= CONFIG.GRID_SIZE || 
+                    col < 0 || col >= CONFIG.GRID_SIZE || 
+                    visited[row][col] || 
+                    gameState.grid[row][col] !== targetColor) {
+                    continue;
+                    }
+                
+                visited[row][col] = true;
+                group.push([row, col]);
+                
+                stack.push([row - 1, col], [row + 1, col], 
+                          [row, col - 1], [row, col + 1]);
+            }
+            
+            return group;
+        }
+        
+        // Vérifie s'il y a au moins un mouvement possible
+        function hasPossibleMoves() {
+            const visitedInSearch = Array(CONFIG.GRID_SIZE).fill(null).map(() => 
+                Array(CONFIG.GRID_SIZE).fill(false)
+            );
+            
+            for (let row = 0; row < CONFIG.GRID_SIZE; row++) {
+                for (let col = 0; col < CONFIG.GRID_SIZE; col++) {
+                    const color = gameState.grid[row][col];
+                    if (color !== null && !visitedInSearch[row][col]) {
+                        // findConnectedGroup met à jour visitedInSearch pour les besoins de hasPossibleMoves
+                        const group = findConnectedGroup(row, col, color);
+                        
+                        // Si on trouve un groupe valide et qu'il n'a pas déjà été compté
+                        if (group.length >= CONFIG.MIN_GROUP_SIZE) {
+                             // Mark all blocks in the group as visited for this check cycle
+                             group.forEach(([r, c]) => {
+                                visitedInSearch[r][c] = true;
+                            });
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+
+        // Appliquer la gravité (faire tomber les blocs)
+        function applyGravity() {
+            for (let col = 0; col < CONFIG.GRID_SIZE; col++) {
+                let emptyRow = CONFIG.GRID_SIZE - 1;
+                
+                for (let row = CONFIG.GRID_SIZE - 1; row >= 0; row--) {
+                    if (gameState.grid[row][col] !== null) {
+                        if (row !== emptyRow) {
+                            gameState.grid[emptyRow][col] = gameState.grid[row][col];
+                            gameState.grid[row][col] = null;
+                        }
+                        emptyRow--;
+                    }
+                }
+            }
+        }
+
+        // Mettre à jour les statistiques affichées et les boutons Jokers
+        function updateStats() {
+            elements.score.textContent = gameState.score;
+            if (gameState.mode === 'timer') {
+                elements.timer.textContent = gameState.timeLeft;
+            }
+            
+            // Mise à jour du Joker Back
+            elements.backJokerBtn.textContent = `Back (${gameState.backJokers})`;
+            elements.backJokerBtn.disabled = gameState.backJokers <= 0 || gameState.previousState === null || gameState.isPaused || gameState.isGameOver;
+            
+            // Logique pour le Joker Indice / Ad
+            let hintText = `Indice ? (${gameState.hintJokers})`;
+            let hintDisabled = gameState.hintJokers <= 0 && gameState.hintAdUses <= 0 || gameState.isPaused || gameState.isGameOver;
+            
+            if (gameState.hintJokers <= 0 && gameState.hintAdUses > 0) {
+                hintText = `AD (x${gameState.hintAdUses})`; // Afficher l'option AD
+                elements.hintJokerBtn.classList.remove('btn-success');
+                elements.hintJokerBtn.classList.add('btn-secondary'); // Couleur pour l'ad (marron)
+            } else {
+                elements.hintJokerBtn.classList.add('btn-success');
+                elements.hintJokerBtn.classList.remove('btn-secondary');
+            }
+            
+            elements.hintJokerBtn.textContent = hintText;
+            elements.hintJokerBtn.disabled = hintDisabled;
+
+            // Mise à jour du Joker Bomb
+            elements.bombJokerBtn.textContent = `Bomb (${gameState.bombJokers})`;
+            elements.bombJokerBtn.disabled = gameState.bombJokers <= 0 || gameState.isPaused || gameState.isGameOver;
+        }
+
+        // Sauvegarder l'état pour l'undo
+        function saveStateForUndo() {
+            gameState.previousState = {
+                grid: gameState.grid.map(row => [...row]),
+                score: gameState.score
+            };
+            updateStats();
+        }
+
+        // --- NOUVELLES FONCTIONS JOKER ---
+        
+        // Joker 1: Back (Annuler l'action)
+        function handleBackJoker() {
+            if (gameState.isPaused || gameState.isGameOver) return;
+            if (gameState.backJokers <= 0) return showMessage("Vous n'avez plus de joker Back.", 'warning');
+            
+            if (gameState.previousState) {
+                gameState.backJokers--;
+                gameState.grid = gameState.previousState.grid;
+                gameState.score = gameState.previousState.score;
+                gameState.previousState = null;
+                
+                document.querySelectorAll('.block.hinted').forEach(b => b.classList.remove('hinted')); 
+                
+                renderGrid();
+                updateStats();
+                
+                showMessage(`Joker Back utilisé. Reste: ${gameState.backJokers}`, 'info');
+                playSound(300, 0.08);
+            } else {
+                showMessage("Rien à annuler.", 'warning');
+            }
+        }
+        
+        // Fonction utilitaire pour trouver le plus grand groupe
+        function findBestGroup() {
+            let maxGroup = [];
+            const visitedInSearch = Array(CONFIG.GRID_SIZE).fill(null).map(() => 
+                Array(CONFIG.GRID_SIZE).fill(false)
+            );
+            
+            for (let row = 0; row < CONFIG.GRID_SIZE; row++) {
+                for (let col = 0; col < CONFIG.GRID_SIZE; col++) {
+                    const color = gameState.grid[row][col];
+                    if (color !== null && !visitedInSearch[row][col]) {
+                        // Utiliser une fonction locale de recherche de groupe qui utilise visitedInSearch
+                        const currentGroup = findConnectedGroup(row, col, color);
+                        
+                        currentGroup.forEach(([r, c]) => {
+                            visitedInSearch[r][c] = true;
+                        });
+
+                        if (currentGroup.length > maxGroup.length) {
+                            maxGroup = currentGroup;
+                        }
+                    }
+                }
+            }
+            return maxGroup;
+        }
+
+        // Joker 2: Indice ? (Meilleure combinaison)
+        function handleHintJoker() {
+            if (gameState.isPaused || gameState.isGameOver) return;
+            
+            if (gameState.hintJokers <= 0) {
+                if (gameState.hintAdUses > 0) {
+                    showHintAd(); // Afficher l'ad si joker épuisé mais ad dispo
+                } else {
+                    showMessage("Vous n'avez plus de joker Indice ? ni d'AD.", 'warning');
+                }
+                return;
+            }
+            
+            const bestGroup = findBestGroup();
+            
+            if (bestGroup.length >= CONFIG.MIN_GROUP_SIZE) {
+                gameState.hintJokers--; // Décrémenter le joker
+                updateStats();
+                
+                document.querySelectorAll('.block').forEach(block => {
+                    block.classList.remove('hinted');
+                });
+
+                bestGroup.forEach(([row, col]) => {
+                    const block = document.querySelector(`[data-row="${row}"][data-col="${col}"]`);
+                    if (block) {
+                        block.classList.add('hinted'); 
+                    }
+                });
+                
+                showMessage(`Joker Indice ? utilisé. Meilleur groupe de ${bestGroup.length} blocs mis en évidence. Reste: ${gameState.hintJokers}`, 'success');
+                playSound(500, 0.1);
+                
+                setTimeout(() => {
+                    document.querySelectorAll('.block.hinted').forEach(block => {
+                        block.classList.remove('hinted');
+                    });
+                }, 1500);
+                
+            } else {
+                showMessage("Aucune combinaison de plus de 2 blocs trouvée.", 'info');
+            }
+        }
+
+        // Fonction pour afficher l'ad et recharger le joker
+        function showHintAd() {
+            if (gameState.hintAdUses <= 0) return;
+            
+            // Logique de sélection d'AD (70% Discord, 30% BoxsurvDash)
+            const adType = Math.random() < 0.7 ? 'discord' : 'boxsurvDash';
+
+            let adContent;
+
+            if (adType === 'discord') {
+                adContent = {
+                    text: 'join the zoubir family discord for new games and rewards !',
+                    link: 'https://discord.gg/xfNVbz5q4b'
+                };
+            } else {
+                adContent = {
+                    text: 'play BoxsurvDash',
+                    link: 'https://mehditkt.github.io/BoxsurvDash/'
+                };
+            }
+            
+            // Mise à jour du contenu de l'overlay
+            elements.adText.textContent = adContent.text;
+            elements.adLink.textContent = adContent.link;
+            elements.adLink.href = adContent.link;
+            
+            gameState.isPaused = true;
+            elements.adOverlay.classList.add('show');
+            updateStats(); // Désactive les autres boutons
+            
+            elements.pauseBtn.style.display = 'none'; 
+            
+            playSound(1000, 0.1); // Son de notification
+        }
+        
+        function handleCloseAd() {
+            elements.pauseBtn.style.display = 'inline-block'; // Réafficher le bouton pause
+            
+            if (elements.adOverlay.classList.contains('show')) {
+                if (gameState.hintAdUses > 0) {
+                    // L'utilisateur a "regardé" l'ad
+                    gameState.hintAdUses--;
+                    gameState.hintJokers = 1; // Rétablir un joker Indice
+                    
+                    showMessage(`Joker Indice ? rechargé. Reste AD: ${gameState.hintAdUses}`, 'info');
+                }
+                
+                elements.adOverlay.classList.remove('show');
+                gameState.isPaused = false;
+                updateStats(); 
+                
+                elements.pauseBtn.textContent = 'Pause'; 
+            }
+        }
+
+        // Joker 3: Bomb (Destruction complète)
+        function handleBombJoker() {
+            if (gameState.isPaused || gameState.isGameOver) return;
+            if (gameState.bombJokers <= 0) return showMessage("Vous n'avez plus de joker Bomb.", 'warning');
+
+            saveStateForUndo(); 
+
+            gameState.bombJokers--;
+            
+            document.querySelectorAll('.block').forEach(block => {
+                block.classList.add('exploding');
+            });
+            
+            playSound(100, 0.5); 
+
+            setTimeout(() => {
+                gameState.grid = createEmptyGrid();
+                fillGrid();
+                renderGrid(true); 
+                updateStats();
+                showMessage(`Joker Bomb utilisé. Grille réinitialisée (0 points). Reste: ${gameState.bombJokers}`, 'success');
+
+                // Après un bomb, vérifier si la partie rapide est terminée
+                if (gameState.mode === 'rapide' && !hasPossibleMoves()) {
+                    endGame();
+                }
+
+            }, 500); 
+        }
+        
+        // --- FIN NOUVELLES FONCTIONS JOKER ---
+
+        // Gestion du timer
+        function startTimer() {
+            stopTimer(); 
+            
+            gameState.timerInterval = setInterval(() => {
+                if (!gameState.isPaused && !gameState.isGameOver) {
+                    gameState.timeLeft--;
+                    updateStats();
+                    
+                    if (gameState.timeLeft <= 0) {
+                        endGame();
+                    }
+                }
+            }, 1000);
+        }
+
+        function stopTimer() {
+            if (gameState.timerInterval) {
+                clearInterval(gameState.timerInterval);
+                gameState.timerInterval = null;
+            }
+        }
+
+        // Fonctions de l'Historique
+        function loadHistory() {
+            try {
+                const historyJson = localStorage.getItem(HISTORY_KEY);
+                return historyJson ? JSON.parse(historyJson) : [];
+            } catch (e) {
+                return [];
+            }
+        }
+        
+        // Fonctions Best Score
+        function loadBestScores() {
+            try {
+                const scoresJson = localStorage.getItem(BEST_SCORES_KEY);
+                // FIX: Clé 'chrono' remplacée par 'timer'
+                return scoresJson ? JSON.parse(scoresJson) : { rapide: 0, timer: 0 }; 
+            } catch (e) {
+                return { rapide: 0, timer: 0 }; // FIX: Clé 'chrono' remplacée par 'timer'
+            }
+        }
+        
+        function saveBestScore(mode, score) {
+            if (score <= 0) return false;
+            
+            let bestScores = loadBestScores();
+            
+            if (score > bestScores[mode]) { // 'mode' sera 'rapide' ou 'timer'
+                bestScores[mode] = score;
+                try {
+                    localStorage.setItem(BEST_SCORES_KEY, JSON.stringify(bestScores));
+                    return true;
+                } catch (e) {
+                    return false;
+                }
+            }
+            return false;
+        }
+
+        function saveGameScore() {
+            if (gameState.score === 0) return; 
+            
+            const modeKey = gameState.mode; // 'rapide' ou 'timer'
+            // Le nom affiché reste 'Chrono' pour le mode 'timer'
+            const modeDisplay = modeKey === 'rapide' ? 'Rapide' : 'Chrono';
+
+            // 1. Mise à jour du meilleur score
+            const isNewRecord = saveBestScore(modeKey, gameState.score);
+            if (isNewRecord) {
+                // Notifier l'utilisateur dans endGame() ou quitGame()
+            }
+            
+            // 2. Sauvegarde dans l'historique des parties
+            const history = loadHistory();
+            
+            const newEntry = {
+                score: gameState.score,
+                mode: modeDisplay,
+                date: new Date().toLocaleDateString('fr-FR', {
+                    year: 'numeric', 
+                    month: 'numeric', 
+                    day: 'numeric', 
+                    hour: '2-digit', 
+                    minute: '2-digit'
+                })
+            };
+            
+            history.unshift(newEntry);
+            
+            if (history.length > MAX_HISTORY_ENTRIES) {
+                history.length = MAX_HISTORY_ENTRIES;
+            }
+            
+            try {
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+            } catch (e) {
+                // ...
+            }
+        }
+
+        function displayHistory() {
+            const history = loadHistory();
+            const bestScores = loadBestScores(); // Contient maintenant 'rapide' et 'timer'
+            elements.historyList.innerHTML = ''; 
+            
+            // Afficher les meilleurs scores en haut
+            const bestScoreHTML = `
+                <li class="best-score-item">
+                    <span>🏆 Meilleur Rapide</span>
+                    <span class="history-score">${bestScores.rapide} pts</span>
+                    <span></span>
+                </li>
+                <li class="best-score-item" style="margin-bottom: 20px;">
+                    <span>⏱️ Meilleur Chrono</span>
+                    <span class="history-score">${bestScores.timer} pts</span> <span></span>
+                </li>
+            `;
+            elements.historyList.innerHTML += bestScoreHTML; 
+
+            if (history.length === 0) {
+                elements.historyList.innerHTML += '<li style="border-left: 5px solid #ff6b6b;">Aucune partie récente enregistrée.</li>';
+                return;
+            }
+            
+            history.forEach((entry, index) => {
+                const listItem = document.createElement('li');
+                
+                const scoreSpan = `<span class="history-score">${entry.score} pts</span>`;
+                
+                listItem.innerHTML = `
+                    <span>#${index + 1} - ${scoreSpan}</span>
+                    <span class="history-mode">${entry.mode}</span>
+                    <span class="history-date">${entry.date}</span>
+                `;
+                
+                elements.historyList.appendChild(listItem);
+            });
+        }
+
+        function showHistoryOverlay() {
+            displayHistory();
+            elements.historyOverlay.classList.add('show');
+        }
+
+        function hideHistoryOverlay() {
+            elements.historyOverlay.classList.remove('show');
+        }
+
+        // Terminer le jeu
+        function endGame() {
+            if (gameState.isGameOver) return; // Prevent double trigger
+            
+            gameState.isGameOver = true;
+            stopTimer();
+            
+            // Sauvegarde du score et de la progression pour le mode en cours ('rapide' ou 'timer')
+            updateCumulativeScores(gameState.mode, gameState.score);
+            saveGameScore();
+            
+            // Mise à jour du titre pour l'overlay Game Over
+            const header = elements.gameOverOverlay.querySelector('h2');
+
+            if (gameState.mode === 'timer') {
+                header.textContent = "Temps Écoulé!";
+                elements.finalScoreDisplay.textContent = gameState.score;
+                elements.gameOverOverlay.classList.add('show');
+            } else {
+                // Mode Rapide : affiche un message et la partie est enregistrée
+                showMessage(`Partie Rapide terminée! Score final: ${gameState.score}`, 'info');
+            }
+            
+            playSound(400, 0.2);
+            updateStats();
+        }
+        
+        // Fonction pour quitter proprement la partie (Menu)
+        function quitGame() {
+            if (gameState.isGameOver || elements.gameContainer.style.display === 'none') {
+                return;
+            }
+
+            // Si un score a été réalisé, on le sauvegarde
+            if (gameState.score > 0) {
+                // Sauvegarde du score et de la progression pour le mode en cours ('rapide' ou 'timer')
+                updateCumulativeScores(gameState.mode, gameState.score);
+                saveGameScore();
+                showMessage(`Partie ${gameState.mode === 'rapide' ? 'Rapide' : 'Chrono'} quittée. Score ${gameState.score} sauvegardé.`, 'info');
+            }
+            
+            // Marquer la partie comme terminée pour l'état interne
+            gameState.isGameOver = true; 
+            stopTimer();
+        }
+
+
+        // Pause / Reprendre
+        function togglePause() {
+            if (gameState.isGameOver) return;
+            if (elements.adOverlay.classList.contains('show')) return; // Ne pas interrompre l'ad
+
+            gameState.isPaused = !gameState.isPaused;
+            
+            if (gameState.isPaused) {
+                elements.pausedOverlay.classList.add('show');
+                elements.pauseBtn.textContent = 'Reprendre'; 
+            } else {
+                elements.pausedOverlay.classList.remove('show');
+                elements.pauseBtn.textContent = 'Pause'; 
+            }
+            updateStats();
+        }
+
+        // Afficher un message
+        function showMessage(text, type = 'info') {
+            elements.message.textContent = text;
+            elements.message.className = `message show ${type}`;
+            
+            setTimeout(() => {
+                hideMessage();
+            }, 3000);
+        }
+
+        function hideMessage() {
+            elements.message.classList.remove('show');
+        }
+
+        // Jouer un son simple
+        function playSound(frequency, duration) {
+            try {
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.frequency.value = frequency;
+                oscillator.type = 'sine';
+                
+                gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration);
+                
+                oscillator.start(audioContext.currentTime);
+                oscillator.stop(audioContext.currentTime + duration);
+            } catch (e) {
+                // Silencieux si audio non supporté
+            }
+        }
+
+        // Changer de mode
+        function changeMode(mode) {
+            gameState.mode = mode;
+            
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.mode === mode);
+            });
+            
+            if (mode === 'timer') {
+                elements.timerBox.style.display = 'block';
+            } else {
+                elements.timerBox.style.display = 'none';
+            }
+            
+            initGame();
+        }
+
+        // Retourner au menu
+        function showMenu() {
+            quitGame(); // Sauvegarder le score avant de quitter
+            
+            elements.menuScreen.classList.remove('hidden');
+            elements.gameContainer.style.display = 'none';
+            stopTimer();
+            gameState.isPaused = false;
+            elements.pausedOverlay.classList.remove('show');
+            elements.gameOverOverlay.classList.remove('show'); 
+            elements.historyOverlay.classList.remove('show'); 
+            elements.profileOverlay.classList.remove('show'); 
+            elements.adOverlay.classList.remove('show'); 
+            
+            gameState.mode = 'rapide';
+            document.querySelector('.mode-btn[data-mode="rapide"]').classList.add('active');
+            document.querySelector('.mode-btn[data-mode="timer"]').classList.remove('active');
+        }
+
+        // Événements
+        elements.newGameBtn.addEventListener('click', initGame);
+        elements.pauseBtn.addEventListener('click', togglePause);
+        elements.resumeBtn.addEventListener('click', togglePause);
+        elements.menuBtn.addEventListener('click', showMenu);
+        elements.startRapide.addEventListener('click', () => showGame('rapide')); 
+        elements.startTimer.addEventListener('click', () => showGame('timer'));
+        
+        function showGame(mode) {
+            elements.menuScreen.classList.add('hidden');
+            elements.gameContainer.style.display = 'block';
+            gameState.mode = mode;
+            
+            if (mode === 'timer') {
+                elements.timerBox.style.display = 'block';
+            } else {
+                elements.timerBox.style.display = 'none';
+            }
+            
+            initGame();
+        }
+
+        // Événements Jokers
+        elements.backJokerBtn.addEventListener('click', handleBackJoker);
+        elements.hintJokerBtn.addEventListener('click', handleHintJoker);
+        elements.bombJokerBtn.addEventListener('click', handleBombJoker);
+        
+        // Événement Ad
+        elements.closeAdBtn.addEventListener('click', handleCloseAd);
+        
+        // Événements Profil
+        elements.showProfileBtn.addEventListener('click', showProfileOverlay);
+        elements.closeProfileBtn.addEventListener('click', hideProfileOverlay);
+        elements.saveUsernameBtn.addEventListener('click', () => {
+            const newName = elements.usernameInput.value.trim();
+            if (newName.length > 0) {
+                globalState.username = newName;
+                saveProfile();
+                updateProfileUI(); 
+                showMessage(`Nom d'utilisateur changé en: ${newName}`, 'success');
+            } else {
+                showMessage("Le nom ne peut pas être vide.", 'warning');
+            }
+        });
+        
+        // Événements Historique
+        elements.showHistoryBtn.addEventListener('click', showHistoryOverlay);
+        elements.closeHistoryBtn.addEventListener('click', hideHistoryOverlay);
+        
+        // Nouveaux événements pour le Game Over
+        elements.restartFromGameOver.addEventListener('click', () => {
+            elements.gameOverOverlay.classList.remove('show');
+            initGame();
+        });
+        
+        elements.menuFromGameOver.addEventListener('click', () => {
+            elements.gameOverOverlay.classList.remove('show');
+            showMenu();
+        });
+
+        // Événements de fin de drag (souris et tactile)
+        document.addEventListener('mouseup', finishSelection);
+        document.addEventListener('touchend', finishSelection);
+
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => changeMode(btn.dataset.mode));
+        });
+
+        // Raccourcis clavier
+        document.addEventListener('keydown', (e) => {
+            if (elements.menuScreen.classList.contains('hidden') && e.key === 'Escape') {
+                if (elements.profileOverlay.classList.contains('show')) {
+                    hideProfileOverlay();
+                } else if (elements.historyOverlay.classList.contains('show')) {
+                    hideHistoryOverlay();
+                } else if (elements.adOverlay.classList.contains('show')) {
+                    handleCloseAd(); // Fermer l'ad avec Escape
+                } else {
+                    togglePause();
+                }
+            }
+            if (e.key === 'n' || e.key === 'N') initGame();
+        });
+
+        // Démarrer le jeu (initialise l'état global et le niveau)
+        initGame();
+    </script>
+</body>
+</html>
